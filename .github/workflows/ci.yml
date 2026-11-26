@@ -1,0 +1,36 @@
+---
+name: ci
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    name: Lint and test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Python lint (ruff)
+        run: pipx run ruff check .
+
+      - name: Unit tests
+        run: python3 unit_tests/test_scripts.py
+
+      - name: Dockerfile lint (hadolint)
+        run: |
+          curl -sSL -o hadolint https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64
+          chmod +x hadolint
+          ./hadolint monitoring/scripts/Dockerfile_monitor_pods monitoring/scripts/Dockerfile_check_cpu_namespace
+
+      - name: Kubernetes manifests (kubeconform)
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          ./kubeconform -strict -summary monitoring test
