@@ -3,16 +3,29 @@ kind: CronJob
 metadata:
   name: check-cpu-namespace
 spec:
+  schedule: '*/4 * * * *'
   jobTemplate:
     metadata:
       name: check-cpu-namespace
     spec:
       template:
         spec:
-          serviceAccount: metrics-scraper-sa
-          containers:
-          - image: samartinezcuello/check-cpu-namespace:latest
-            name: check-cpu-namespace
-            resources: {}
+          serviceAccountName: metrics-scraper-sa
           restartPolicy: OnFailure
-  schedule: '*/4 * * * *'
+          containers:
+          - name: check-cpu-namespace
+            image: samartinezcuello/check-cpu-namespace:1.1.0
+            env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-credentials
+                  key: user-password
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                memory: 128Mi
+            securityContext:
+              allowPrivilegeEscalation: false

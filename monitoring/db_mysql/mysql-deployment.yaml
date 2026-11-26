@@ -14,17 +14,23 @@ spec:
         app: mysql
     spec:
       containers:
-      - image: mysql:latest
+      - image: mysql:8.4
         name: mysql
         env:
         - name: MYSQL_ROOT_PASSWORD
-          value: mysql
+          valueFrom:
+            secretKeyRef:
+              name: mysql-credentials
+              key: root-password
         - name: MYSQL_DATABASE
           value: "metrics"
         - name: MYSQL_USER
           value: "monitor"
         - name: MYSQL_PASSWORD
-          value: "hola1234"
+          valueFrom:
+            secretKeyRef:
+              name: mysql-credentials
+              key: user-password
         ports:
         - containerPort: 3306
           name: mysql

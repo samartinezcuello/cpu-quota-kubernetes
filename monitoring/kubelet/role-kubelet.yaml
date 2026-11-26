@@ -2,7 +2,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: metrics-role
-apiVersion: rbac.authorization.k8s.io/v1
 rules:
 - apiGroups: [""]
   resources:
@@ -15,15 +14,14 @@ rules:
 - apiGroups: [""]
   resources:
   - resourcequotas
-  verbs: ["get", "list","create", "delete"]
+  # patch lets kubectl apply run again on a namespace that already has the quota
+  verbs: ["get", "list", "create", "patch", "delete"]
 ---
-
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: metrics-scraper-sa
 ---
-
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:

@@ -3,16 +3,33 @@ kind: CronJob
 metadata:
   name: pod-cpu-scraper
 spec:
+  schedule: '*/4 * * * *'
   jobTemplate:
     metadata:
       name: pod-cpu-scraper
     spec:
       template:
         spec:
-          serviceAccount: metrics-scraper-sa
-          containers:
-          - image: samartinezcuello/pod-cpu-scraper:latest
-            name: pod-cpu-scraper
-            resources: {}
+          serviceAccountName: metrics-scraper-sa
           restartPolicy: OnFailure
-  schedule: '*/4 * * * *'
+          containers:
+          - name: pod-cpu-scraper
+            image: samartinezcuello/pod-cpu-scraper:1.1.0
+            env:
+            - name: NODE_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-credentials
+                  key: user-password
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                memory: 128Mi
+            securityContext:
+              allowPrivilegeEscalation: false

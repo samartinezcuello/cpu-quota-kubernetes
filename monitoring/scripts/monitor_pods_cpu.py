@@ -1,32 +1,39 @@
-import subprocess
+import os
 import re
+import subprocess
+
 import mysql.connector
 
-# Configuración de la base de datos
+# Database configuration. The password comes from a Kubernetes Secret through the environment.
 db_config = {
-    'host': 'mysql',
-    'database': 'metrics',
-    'user': 'monitor',
-    'password': 'hola1234'
+    "host": os.environ.get("DB_HOST", "mysql"),
+    "database": os.environ.get("DB_NAME", "metrics"),
+    "user": os.environ.get("DB_USER", "monitor"),
+    "password": os.environ["DB_PASSWORD"],
 }
 
-# Datos para acceso a recursos de cluster
-token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-metrics_url = "https://192.168.49.2:10250/metrics/resource"
-server = 'https://192.168.49.2:8443'
+# Cluster access. The node IP is injected with the Downward API (status.hostIP) and the
+# service account token is mounted by Kubernetes in every pod.
+TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+NODE_IP = os.environ["NODE_IP"]
+METRICS_URL = f"https://{NODE_IP}:10250/metrics/resource"
+# Optional: CA used to verify the kubelet certificate. Without it the check is skipped
+# (acceptable in a local minikube lab, not in production).
+KUBELET_CA = os.environ.get("KUBELET_CA_FILE")
+
+# System namespaces are not accounted
+SYSTEM_NAMESPACES = {"kube-system", "default", "monitoring"}
 
 
 # Funcion para obtener metricas
 def get_kubernetes_metrics(token):
 
-    command = [
-        "curl", "-k", 
-        "-H", f"Authorization: Bearer {token}", 
-        metrics_url
-    ]
-    
+    command = ["curl", "-s"]
+    command += ["--cacert", KUBELET_CA] if KUBELET_CA else ["-k"]
+    command += ["-H", f"Authorization: Bearer {token}", METRICS_URL]
+
     # Ejecuto consulta
-    result = subprocess.run(command, capture_output=True, text=True)
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
     
     if result.returncode == 0:
         return result.stdout
@@ -87,11 +94,13 @@ def store_data_in_db(records):
     for record in records:
 
         # No se tienen en cuenta PODs del sistema
-        if record['namespace'] == 'kube-system' or record['namespace'] == 'default' or record['namespace'] == 'monitoring':
+        if record['namespace'] in SYSTEM_NAMESPACES:
             continue
         
         # Obtencion de Pod ID para hacer el registro
-        pod_id = get_pod_id(record['namespace'], record['pod'], token)
+        pod_id = get_pod_id(record['namespace'], record['pod'])
+        if pod_id is None:
+            continue
         existing_pods.add(pod_id)
         
         # Insercion en DB
@@ -119,7 +128,7 @@ def store_data_in_db(records):
     cur.execute("UPDATE namespaces_cpu SET cpu_time_actual_pods = 0")
 
     for db_pod in db_pods:
-        db_pod_id, db_namespace, db_pod_name, db_cpu_usage = db_pod
+        db_pod_id, db_namespace, _db_pod_name, db_cpu_usage = db_pod
         
         if db_pod_id not in existing_pods:
             # Acumulo cpu de pod eliminado
@@ -145,26 +154,28 @@ def store_data_in_db(records):
     conn.close()
 
 
-def get_pod_id(namespace, pod_name, token):
-    # Construir el comando kubectl
-    command = f"kubectl describe pods --token={token} -s {server} --insecure-skip-tls-verify -n {namespace} {pod_name} | grep 'Container ID'"
-    
-    # Ejecutar el comando y capturar la salida
-    result = subprocess.run(command, shell=True, capture_output=True, text=True)
-    
-    # Buscar el pod_id en la salida del comando
-    for line in result.stdout.splitlines():
-        if 'Container ID' in line:
-            return line.split("docker://")[1].strip()
-    
-    return None
+def get_pod_id(namespace, pod_name):
+    """Return the ID of the first container of the pod.
 
+    It works with any container runtime (docker, containerd, CRI-O): the runtime prefix
+    of the ID (for example "docker://") is removed. kubectl authenticates with the
+    service account of the pod, so no token or server address is needed.
+    """
+    result = subprocess.run(
+        ["kubectl", "get", "pod", pod_name, "-n", namespace,
+         "-o", "jsonpath={.status.containerStatuses[0].containerID}"],
+        capture_output=True, text=True, check=False,
+    )
+    container_id = result.stdout.strip()
+    if "://" not in container_id:
+        return None
+    return container_id.split("://", 1)[1]
 
 
 if __name__ == '__main__':
     
-    # Se obtiene token para poder hacer consultas al cluster
-    with open(token_path, 'r') as file:
+    # Se obtiene token para poder hacer consultas al kubelet
+    with open(TOKEN_PATH, 'r') as file:
         token = file.read().strip()
         
     # Ejecuta la consulta y almacena los datos
