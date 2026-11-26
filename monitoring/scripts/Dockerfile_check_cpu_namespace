@@ -1,22 +1,24 @@
-FROM python:latest
+FROM python:3.12-slim
 
-# Instalar el conector MySQL
-RUN pip install mysql-connector-python
+# The kubectl version must stay within one minor version of the cluster
+ARG KUBECTL_VERSION=v1.31.0
 
-# Instalar kubectl
-RUN curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl" \
-    && mv kubectl /usr/local/bin/kubectl \
+# hadolint ignore=DL3008
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir mysql-connector-python==9.1.0
+
+RUN curl -fsSL -o /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl" \
     && chmod +x /usr/local/bin/kubectl
 
-# Crear el directorio /scripts
-RUN mkdir -p /scripts
-
-# Copiar scripts de monitoreo
+WORKDIR /scripts
 COPY pod-quota-to-zero.yaml /scripts/pod-quota-to-zero.yaml
 COPY check_cpu_namespace.py /scripts/check_cpu_namespace.py
 
-# Establecer el directorio de trabajo
-WORKDIR /scripts
+# Run as an unprivileged user
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin scraper
+USER 10001
 
-# Comando predeterminado
 CMD ["python", "/scripts/check_cpu_namespace.py"]
