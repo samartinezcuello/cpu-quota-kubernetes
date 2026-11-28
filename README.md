@@ -89,6 +89,20 @@ kubectl get resourcequota,pods -n test --watch
 
 `unit_tests/test_scripts.py` checks the scripts with fakes for kubectl and MySQL. On every push and pull request the CI runs `ruff`, the unit tests, `hadolint` on the Dockerfiles and `kubeconform` on the manifests.
 
+## Status
+
+Tested end to end on minikube v1.31.0 (WSL2, containerd) on 2026-11-27:
+
+- Deployment of MySQL 8.4 with persistence, the credentials Secret and the RBAC.
+- Metrics collection: a manual run of the `pod-cpu-scraper` job read the kubelet
+  `/metrics/resource` endpoint with the ServiceAccount token and stored the
+  accumulated CPU time of the `test` namespace in MySQL.
+- Enforcement: with the quota lowered below the measured usage, a manual run of the
+  `check-cpu-namespace` job applied the `pods-to-zero` ResourceQuota and deleted the
+  running pods of the namespace.
+
+Not tested yet: lifting the block once the namespace is back under its quota.
+
 ## Limitations
 
 - **Granularity:** CPU is sampled every 4 minutes, so enforcement is not immediate.
