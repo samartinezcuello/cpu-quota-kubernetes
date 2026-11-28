@@ -110,6 +110,11 @@ Not tested yet: lifting the block once the namespace is back under its quota.
 - **RBAC scope:** the ClusterRole lets the scrapers delete pods and manage ResourceQuotas in any namespace; system namespaces are protected by the scripts, not by RBAC.
 - **Accounting:** a pod is identified by the ID of its first container.
 
+## Related projects
+
+- [enterprise-cloud-network-automation](https://github.com/samartinezcuello/enterprise-cloud-network-automation): AWS hub-and-spoke network built with Terraform, with CI and post-deployment verification.
+- [network-automation-lab](https://github.com/samartinezcuello/network-automation-lab): EVPN-VXLAN fabric automated with Ansible and Jinja2, with operational validation.
+
 ## License
 
 MIT
